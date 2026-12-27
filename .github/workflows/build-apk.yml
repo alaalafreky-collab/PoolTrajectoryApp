@@ -26,6 +26,7 @@ jobs:
             exit 1
           fi
 
+          echo "Using ZIP: $ZIP"
           rm -rf app_src
           mkdir -p app_src
           unzip -o "$ZIP" -d app_src
@@ -37,6 +38,7 @@ jobs:
           fi
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Detected project directory: $PROJECT_DIR"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -44,16 +46,27 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install NDK and CMake
+      - name: Configure Android SDK, NDK & CMake
         run: |
           set -euo pipefail
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          echo "SDK_DIR=$SDK_DIR" >> "$GITHUB_ENV"
-          yes | sdkmanager --sdk_root="$SDK_DIR" --licenses >/dev/null || true
-          sdkmanager --sdk_root="$SDK_DIR" "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+
+          CMDLINE_BIN=""
+          for d in "$SDK_DIR/cmdline-tools/latest/bin" "$SDK_DIR/cmdline-tools/16.0/bin" "$SDK_DIR/cmdline-tools"/*/bin; do
+            if [ -x "$d/sdkmanager" ]; then
+              CMDLINE_BIN="$d"
+              break
+            fi
+          done
+
+          if [ -n "$CMDLINE_BIN" ]; then
+            echo "PATH=$CMDLINE_BIN:$SDK_DIR/platform-tools:$PATH" >> "$GITHUB_ENV"
+            export PATH="$CMDLINE_BIN:$SDK_DIR/platform-tools:$PATH"
+            yes | sdkmanager --sdk_root="$SDK_DIR" --licenses >/dev/null || true
+            sdkmanager --sdk_root="$SDK_DIR" "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1" || true
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -64,7 +77,13 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           set -euo pipefail
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           echo "sdk.dir=$SDK_DIR" > local.properties
+
+          if [ ! -f gradle.properties ]; then
+            printf "android.useAndroidX=true\norg.gradle.jvmargs=-Xmx2g\n" > gradle.properties
+          fi
+
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
             ./gradlew assembleDebug --stacktrace
