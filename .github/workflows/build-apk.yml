@@ -100,6 +100,10 @@ jobs:
             mv settings.gradle.tmp settings.gradle
           fi
 
+          if [ -f app/build.gradle ] && ! grep -q "kotlin-bom" app/build.gradle; then
+            printf '\ndependencies {\n    implementation platform("org.jetbrains.kotlin:kotlin-bom:1.8.22")\n}\n' >> app/build.gradle
+          fi
+
       - name: Build Debug APK
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
