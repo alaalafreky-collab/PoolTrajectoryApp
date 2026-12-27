@@ -31,7 +31,7 @@ jobs:
           mkdir -p app_src
           unzip -o "$ZIP" -d app_src
 
-          SETTINGS_FILE=$(find app_src -maxdepth 3 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n1)
+          SETTINGS_FILE=$(find app_src -maxdepth 4 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n1)
           if [ -z "$SETTINGS_FILE" ]; then
             echo "Could not find settings.gradle inside $ZIP"
             exit 1
@@ -46,6 +46,14 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Set up Android SDK & NDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 34
+          build-tools: '34.0.0'
+          ndk: '26.1.10909125'
+          cmake: '3.22.1'
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -55,8 +63,19 @@ jobs:
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           set -euo pipefail
-          echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > local.properties
-          gradle assembleDebug --stacktrace
+          SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ -z "$SDK_DIR" ]; then
+            echo "Android SDK path is empty!"
+            exit 1
+          fi
+          echo "sdk.dir=$SDK_DIR" > local.properties
+
+          if [ -f "./gradlew" ]; then
+            chmod +x ./gradlew
+            ./gradlew assembleDebug --stacktrace
+          else
+            gradle assembleDebug --stacktrace
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
