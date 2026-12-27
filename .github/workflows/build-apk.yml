@@ -64,8 +64,13 @@ jobs:
           if [ -n "$CMDLINE_BIN" ]; then
             echo "PATH=$CMDLINE_BIN:$SDK_DIR/platform-tools:$PATH" >> "$GITHUB_ENV"
             export PATH="$CMDLINE_BIN:$SDK_DIR/platform-tools:$PATH"
-            yes | sdkmanager --sdk_root="$SDK_DIR" --licenses >/dev/null || true
-            sdkmanager --sdk_root="$SDK_DIR" "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1" || true
+            yes | sdkmanager --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+            sdkmanager --sdk_root="$SDK_DIR" --install "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1" || true
+          fi
+
+          NDK_DIR=$(find "$SDK_DIR/ndk" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -V | tail -n1 || true)
+          if [ -n "$NDK_DIR" ]; then
+            echo "ANDROID_NDK_HOME=$NDK_DIR" >> "$GITHUB_ENV"
           fi
 
       - name: Set up Gradle
@@ -73,22 +78,36 @@ jobs:
         with:
           gradle-version: "8.5"
 
-      - name: Build Debug APK
+      - name: Prepare Gradle & Native project
         working-directory: ${{ env.PROJECT_DIR }}
         run: |
           set -euo pipefail
           SDK_DIR="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
-          echo "sdk.dir=$SDK_DIR" > local.properties
+          printf "sdk.dir=%s\n" "$SDK_DIR" > local.properties
 
           if [ ! -f gradle.properties ]; then
             printf "android.useAndroidX=true\norg.gradle.jvmargs=-Xmx2g\n" > gradle.properties
           fi
 
+          if [ -f app/build.gradle ]; then
+            python3 - <<'PY'
+from pathlib import Path
+p = Path("app/build.gradle")
+txt = p.read_text(encoding="utf-8")
+txt = txt.replace('version "3.22.1"', '')
+p.write_text(txt, encoding="utf-8")
+PY
+          fi
+
+      - name: Build Debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          set -euo pipefail
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
-            ./gradlew assembleDebug --stacktrace
+            ./gradlew assembleDebug --stacktrace --console=plain --no-daemon
           else
-            gradle assembleDebug --stacktrace
+            gradle assembleDebug --stacktrace --console=plain --no-daemon
           fi
 
       - name: Upload APK
