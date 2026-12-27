@@ -36,6 +36,7 @@ jobs:
             echo "Could not find settings.gradle inside $ZIP"
             exit 1
           fi
+
           PROJECT_DIR=$(dirname "$SETTINGS_FILE")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Detected project directory: $PROJECT_DIR"
@@ -87,16 +88,6 @@ jobs:
 
           if [ ! -f gradle.properties ]; then
             printf "android.useAndroidX=true\norg.gradle.jvmargs=-Xmx2g\n" > gradle.properties
-          fi
-
-          if [ -f app/build.gradle ]; then
-            python3 - <<'PY'
-from pathlib import Path
-p = Path("app/build.gradle")
-txt = p.read_text(encoding="utf-8")
-txt = txt.replace('version "3.22.1"', '')
-p.write_text(txt, encoding="utf-8")
-PY
           fi
 
       - name: Build Debug APK
